@@ -1,16 +1,28 @@
-import { Outlet } from 'react-router-dom'
+import { Link, Outlet } from 'react-router-dom'
 import { Navbar } from './Navbar'
 
 export function Layout() {
   return (
     <div className="app-shell">
-      <div className="ambient" aria-hidden="true" />
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
       <Navbar />
-      <main className="page-frame"><Outlet /></main>
+      <main id="main-content" className="page-frame" tabIndex={-1}>
+        <Outlet />
+      </main>
       <footer className="app-footer">
-        {/* <span>Local-first semantic video search</span> */}
-        <span className="divider" aria-hidden="true" />
-        {/* <span>Your archive stays on your machine</span> */}
+        <div className="footer-inner">
+          <span className="footer-brand">
+            <span className="footer-dot" aria-hidden="true" />
+            Sutra — Local-first transcript search
+          </span>
+          <div className="footer-links">
+            <Link to="/">Search</Link>
+            <Link to="/?tab=library">Library</Link>
+            <Link to="/status">System status</Link>
+          </div>
+        </div>
       </footer>
     </div>
   )

@@ -252,3 +252,20 @@ function sentenceEnd(text: string, index: number): number {
 export function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
+
+/**
+ * Validates that an external URL uses an explicit http: or https: protocol
+ * before rendering in an anchor href, preventing javascript:/data: injection.
+ */
+export function safeExternalUrl(raw?: string | null): string | null {
+  if (!raw) return null
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString()
+    }
+    return null
+  } catch {
+    return null
+  }
+}

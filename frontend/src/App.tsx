@@ -18,5 +18,16 @@ const router = createBrowserRouter([
 ])
 
 export function App() {
-  return <><RouterProvider router={router} /><Toaster position="bottom-right" richColors closeButton /></>
+  return (
+    <>
+      <RouterProvider router={router} />
+      <Toaster
+        position="bottom-right"
+        closeButton
+        toastOptions={{
+          className: 'sutra-toast',
+        }}
+      />
+    </>
+  )
 }
