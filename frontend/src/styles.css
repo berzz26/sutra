@@ -26,6 +26,12 @@
   --border-strong: #d4d4d4;
   --border-hover: #a3a3a3;
 
+  --dot-grid-color: rgba(10, 10, 10, 0.11);
+  --dot-glow-neutral: rgba(10, 10, 10, 0.55);
+  --dot-glow-halo-neutral: rgba(10, 10, 10, 0.16);
+  --dot-glow-accent: #0070f3;
+  --dot-glow-halo-accent: rgba(0, 112, 243, 0.34);
+
   --accent: #0070f3;
   --accent-hover: #0051b3;
   --accent-soft: rgba(0, 112, 243, 0.1);
@@ -64,6 +70,12 @@
   --border: #222222;
   --border-strong: #333333;
   --border-hover: #525252;
+
+  --dot-grid-color: rgba(255, 255, 255, 0.12);
+  --dot-glow-neutral: rgba(255, 255, 255, 0.85);
+  --dot-glow-halo-neutral: rgba(255, 255, 255, 0.28);
+  --dot-glow-accent: #3291ff;
+  --dot-glow-halo-accent: rgba(50, 145, 255, 0.5);
 
   --accent: #3291ff;
   --accent-hover: #66adff;
@@ -196,9 +208,69 @@ a {
 /* ---------- App shell & header ---------- */
 
 .app-shell {
+  position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+}
+
+/* ---------- Minimal animated glowing dot field ---------- */
+
+.dot-field {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.dot-field-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--dot-grid-color) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(ellipse 88% 80% at 50% 34%, #000 32%, transparent 100%);
+  mask-image: radial-gradient(ellipse 88% 80% at 50% 34%, #000 32%, transparent 100%);
+}
+
+.dot-field-nodes {
+  position: absolute;
+  inset: 0;
+}
+
+.glow-dot {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0.16;
+  transform: translate(-50%, -50%) scale(0.85);
+  animation: dot-pulse var(--dot-duration, 6s) ease-in-out var(--dot-delay, 0s) infinite;
+  will-change: opacity, transform;
+}
+
+.glow-dot-neutral {
+  background: var(--dot-glow-neutral);
+  box-shadow:
+    0 0 6px 1px var(--dot-glow-halo-neutral),
+    0 0 18px 3px var(--dot-glow-halo-neutral);
+}
+
+.glow-dot-accent {
+  background: var(--dot-glow-accent);
+  box-shadow:
+    0 0 8px 1.5px var(--dot-glow-halo-accent),
+    0 0 22px 4px var(--dot-glow-halo-accent);
+}
+
+@keyframes dot-pulse {
+  0%,
+  100% {
+    opacity: 0.12;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+  50% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(1.3);
+  }
 }
 
 .app-header {
@@ -326,6 +398,8 @@ a {
 }
 
 .page-frame {
+  position: relative;
+  z-index: 1;
   flex: 1;
   width: 100%;
   max-width: var(--container);
@@ -340,6 +414,8 @@ a {
 /* ---------- Footer ---------- */
 
 .app-footer {
+  position: relative;
+  z-index: 1;
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
@@ -2366,6 +2442,12 @@ a {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .glow-dot {
+    animation: none !important;
+    opacity: 0.35;
+    transform: translate(-50%, -50%) scale(1);
   }
 }
 

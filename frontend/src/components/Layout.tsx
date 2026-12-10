@@ -1,9 +1,11 @@
 import { Link, Outlet } from 'react-router-dom'
+import { AmbientDotField } from './AmbientDotField'
 import { Navbar } from './Navbar'
 
 export function Layout() {
   return (
     <div className="app-shell">
+      <AmbientDotField />
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>

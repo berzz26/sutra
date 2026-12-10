@@ -1,6 +1,7 @@
 import { Moon, Sun } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { SutraLogo } from './SutraLogo'
 
 function isActivePath(pathname: string, search: string, path: string, exact?: boolean) {
   if (pathname !== path) return false
@@ -27,10 +28,8 @@ export function Navbar() {
       <div className="header-inner">
         <div className="header-left">
           <Link to="/" className="brand" aria-label="Sutra home">
-            <span className="brand-mark" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M8 1.5L14.5 13H1.5L8 1.5Z" fill="currentColor" />
-              </svg>
+            <span className="brand-mark">
+              <SutraLogo size={20} />
             </span>
             <span className="brand-name">sutra</span>
           </Link>
