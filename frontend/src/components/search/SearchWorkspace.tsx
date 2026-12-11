@@ -1,14 +1,21 @@
-import { useRef, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  Check, FileText, Folder, Link2, Search as SearchIcon, Sparkles,
-  SquarePlay, ScanSearch, Upload, Video as VideoIcon,
+  ArrowUpRight,
+  Check,
+  FileText,
+  Folder,
+  Link2,
+  ScanSearch,
+  Search as SearchIcon,
+  SquarePlay,
+  Upload,
+  Video as VideoIcon,
 } from 'lucide-react'
-import type { Cue, SubtitleOption, Video, YouTubeMetadata } from '../../api/endpoints'
+import type { Cue, ProcessingState, SubtitleOption, Video, YouTubeMetadata } from '../../api/endpoints'
 import { formatMs } from '../../lib/format'
 import { CurrentVideoContext } from './CurrentVideoContext'
 import { BrowseMetadata, BrowseTranscript } from './BrowseVideo'
 import { ProgressiveFluxLoader, type ProgressiveFluxPhase } from '../ProgressiveFluxLoader'
-import type { ProcessingState } from '../../api/endpoints'
 
 export type WorkspaceTab = 'youtube' | 'library' | 'transcript' | 'find'
 
@@ -26,13 +33,13 @@ const SUGGESTIONS = [
 ]
 
 const PIPELINE_PHASES: ProgressiveFluxPhase[] = [
-  { at: 0, label: 'starting up' },
-  { at: 15, label: 'fetching transcript' },
-  { at: 45, label: 'queued for indexing' },
-  { at: 60, label: 'building chunks' },
-  { at: 70, label: 'generating embeddings' },
-  { at: 95, label: 'saving index' },
-  { at: 100, label: 'ready to search' },
+  { at: 0, label: 'Starting up' },
+  { at: 15, label: 'Fetching transcript' },
+  { at: 45, label: 'Queued for indexing' },
+  { at: 60, label: 'Building chunks' },
+  { at: 70, label: 'Generating embeddings' },
+  { at: 95, label: 'Saving index' },
+  { at: 100, label: 'Ready to search' },
 ]
 
 interface SearchWorkspaceProps {
@@ -82,9 +89,37 @@ interface SearchWorkspaceProps {
 
 export function SearchWorkspace(props: SearchWorkspaceProps) {
   const { tab, onTabChange } = props
+  const primaryInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      if (primaryInputRef.current) {
+        event.preventDefault()
+        primaryInputRef.current.focus()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   return (
     <section className="workspace" aria-label="Search workspace">
+      <span className="corner-mark corner-tl" aria-hidden="true" />
+      <span className="corner-mark corner-tr" aria-hidden="true" />
+      <span className="corner-mark corner-bl" aria-hidden="true" />
+      <span className="corner-mark corner-br" aria-hidden="true" />
+
       <div className="workspace-tabs" role="tablist" aria-label="Search source">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -95,28 +130,44 @@ export function SearchWorkspace(props: SearchWorkspaceProps) {
             className={`workspace-tab ${tab === id ? 'active' : ''}`}
             onClick={() => onTabChange(id)}
           >
-            <Icon size={16} /> {label}
+            <Icon size={14} aria-hidden="true" />
+            <span>{label}</span>
           </button>
         ))}
       </div>
 
-      <div className="workspace-pane" key={tab}>
-        {tab === 'youtube' && <YouTubePane {...props} searchable={Boolean(props.currentVideo)} />}
-        {tab === 'library' && <LibraryPane {...props} />}
-        {tab === 'transcript' && <TranscriptPane {...props} />}
-        {tab === 'find' && <FindPane {...props} />}
-      </div>
+      <div className="workspace-body">
+        <div className="workspace-pane" key={tab}>
+          {tab === 'youtube' && (
+            <YouTubePane {...props} searchable={Boolean(props.currentVideo)} inputRef={primaryInputRef} />
+          )}
+          {tab === 'library' && <LibraryPane {...props} inputRef={primaryInputRef} />}
+          {tab === 'transcript' && <TranscriptPane {...props} />}
+          {tab === 'find' && <FindPane {...props} inputRef={primaryInputRef} />}
+        </div>
 
-      {props.pipeline && (props.busy || props.pipeline.stage === 'failed') && (
-        <PipelineProgress progress={props.pipeline.progress} stage={props.pipeline.stage} state={props.pipeline.state} />
-      )}
+        {props.pipeline && (props.busy || props.pipeline.stage === 'failed') && (
+          <PipelineProgress
+            progress={props.pipeline.progress}
+            stage={props.pipeline.stage}
+            state={props.pipeline.state}
+          />
+        )}
+      </div>
     </section>
   )
 }
 
 /* ---------- YouTube: progressive ingestion, then in-video search ---------- */
 
-function YouTubePane({ searchable, ...props }: SearchWorkspaceProps & { searchable: boolean }) {
+function YouTubePane({
+  searchable,
+  inputRef,
+  ...props
+}: SearchWorkspaceProps & { searchable: boolean; inputRef: React.RefObject<HTMLInputElement | null> }) {
+  const value = searchable ? props.searchQuery : props.url
+  const isSubmitting = searchable ? props.searching : props.busy
+
   return (
     <div>
       {searchable && props.currentVideo && (
@@ -130,29 +181,49 @@ function YouTubePane({ searchable, ...props }: SearchWorkspaceProps & { searchab
       )}
       <form
         className="search-bar"
-        onSubmit={(event: FormEvent) => { event.preventDefault(); searchable ? props.onSearchSubmit() : props.onFetchMetadata() }}
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault()
+          if (searchable) props.onSearchSubmit()
+          else props.onFetchMetadata()
+        }}
       >
-        <span className="search-bar-icon">{searchable ? <SearchIcon size={19} /> : <Link2 size={19} />}</span>
+        <span className="search-bar-icon" aria-hidden="true">
+          {searchable ? <SearchIcon size={16} /> : <Link2 size={16} />}
+        </span>
         <input
+          ref={inputRef}
           aria-label={searchable ? 'Search query' : 'YouTube URL'}
-          value={searchable ? props.searchQuery : props.url}
-          onChange={(event) => searchable ? props.onSearchQueryChange(event.target.value) : props.onUrlChange(event.target.value)}
-          placeholder={searchable ? 'Ask anything about this video…' : 'Paste a YouTube URL or ask something about your videos...'}
+          value={value}
+          onChange={(event) =>
+            searchable ? props.onSearchQueryChange(event.target.value) : props.onUrlChange(event.target.value)
+          }
+          placeholder={
+            searchable ? 'Describe a topic or question in this video…' : 'Paste a YouTube URL to fetch subtitles…'
+          }
           maxLength={2000}
           autoComplete="off"
         />
-        <button type="submit" className="search-submit" disabled={props.searching}>
-          {props.searching ? <LoaderIcon /> : <SearchIcon size={16} />}
-          <span className="submit-label">Search</span>
+        {!value && (
+          <kbd className="kbd-hint" aria-hidden="true">
+            /
+          </kbd>
+        )}
+        <button type="submit" className="search-submit" disabled={isSubmitting}>
+          {isSubmitting ? <LoaderIcon /> : searchable ? <SearchIcon size={14} /> : <ArrowUpRight size={14} />}
+          <span className="submit-label">{searchable ? 'Search' : 'Fetch video'}</span>
         </button>
       </form>
       {searchable ? (
         <div className="suggest-row">
-          <span className="sparkle"><Sparkles size={13} /></span>
-          <span>Try searching</span>
+          <span className="suggest-label">Try</span>
           {SUGGESTIONS.map((suggestion) => (
-            <button key={suggestion} type="button" className="suggest-chip" onClick={() => props.onSuggestionPick(suggestion)}>
-              “{suggestion}”
+            <button
+              key={suggestion}
+              type="button"
+              className="suggest-chip"
+              onClick={() => props.onSuggestionPick(suggestion)}
+            >
+              {suggestion}
             </button>
           ))}
         </div>
@@ -169,46 +240,88 @@ function IngestFlow({ ...props }: SearchWorkspaceProps) {
     <>
       {!preview && !props.busy && (
         <div className="suggest-row">
-          <span className="sparkle"><Sparkles size={13} /></span>
-          <span>Try searching</span>
+          <span className="suggest-label">Or search library</span>
           {SUGGESTIONS.map((suggestion) => (
-            <button key={suggestion} type="button" className="suggest-chip" onClick={() => props.onSuggestionPick(suggestion)}>
-              “{suggestion}”
+            <button
+              key={suggestion}
+              type="button"
+              className="suggest-chip"
+              onClick={() => props.onSuggestionPick(suggestion)}
+            >
+              {suggestion}
             </button>
           ))}
         </div>
       )}
-      {props.busy && !preview && <div className="suggest-row"><LoaderIcon /> <span>Fetching video details…</span></div>}
+      {props.busy && !preview && (
+        <div className="suggest-row">
+          <LoaderIcon />
+          <span>Fetching video details…</span>
+        </div>
+      )}
       {preview && (
         <>
           <div className="video-preview">
-            <img src={preview.thumbnail_url} alt="" onError={(event) => { event.currentTarget.style.display = 'none' }} />
+            <img
+              src={preview.thumbnail_url}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.style.display = 'none'
+              }}
+            />
             <div className="video-preview-copy">
               <strong>{preview.title || 'Untitled video'}</strong>
-              <span>{preview.channel || 'YouTube'}{preview.duration_ms ? ` · ${formatMs(preview.duration_ms)}` : ''}</span>
+              <span>
+                {preview.channel || 'YouTube'}
+                {preview.duration_ms ? ` · ${formatMs(preview.duration_ms)}` : ''}
+              </span>
             </div>
-            <span className="preview-status"><Check size={12} /> Subtitles found</span>
+            <span className="preview-status">
+              <Check size={12} aria-hidden="true" /> Subtitles found
+            </span>
           </div>
           <div className="ingest-fields">
-            <label className="field-label" htmlFor="subtitle-language">
-              Subtitle language <small>English selected when available</small>
-            </label>
-            <select
-              id="subtitle-language"
-              className="subtitle-select"
-              value={props.translatedSubtitleOptions.some((option) => `${option.source}:${option.language}` === props.selectedSubtitle) ? '' : props.selectedSubtitle}
-              onChange={(event) => props.onSelectSubtitle(event.target.value)}
-            >
-              <option value="">English</option>
-              {props.subtitleOptions.map((option) => (
-                <option key={`${option.source}:${option.language}`} value={`${option.source}:${option.language}`}>
-                  {option.language}{option.name ? ` — ${option.name}` : ''}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="index-action" onClick={props.onIndexVideo} disabled={props.busy}>
-              {props.busy ? <><LoaderIcon /> Indexing video</> : <>Upload &amp; index <ArrowUpRightIcon /></>}
-            </button>
+            <div className="ingest-row">
+              <div className="ingest-select-group">
+                <label className="field-label" htmlFor="subtitle-language">
+                  Subtitle track <small>English selected when available</small>
+                </label>
+                <select
+                  id="subtitle-language"
+                  className="subtitle-select"
+                  value={
+                    props.translatedSubtitleOptions.some(
+                      (option) => `${option.source}:${option.language}` === props.selectedSubtitle,
+                    )
+                      ? ''
+                      : props.selectedSubtitle
+                  }
+                  onChange={(event) => props.onSelectSubtitle(event.target.value)}
+                >
+                  <option value="">English</option>
+                  {props.subtitleOptions.map((option) => (
+                    <option
+                      key={`${option.source}:${option.language}`}
+                      value={`${option.source}:${option.language}`}
+                    >
+                      {option.language}
+                      {option.name ? ` — ${option.name}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button type="button" className="index-action" onClick={props.onIndexVideo} disabled={props.busy}>
+                {props.busy ? (
+                  <>
+                    <LoaderIcon /> Indexing video
+                  </>
+                ) : (
+                  <>
+                    Index video <ArrowUpRight size={15} aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </>
       )}
@@ -218,31 +331,51 @@ function IngestFlow({ ...props }: SearchWorkspaceProps) {
 
 /* ---------- Library: natural-language search across everything ---------- */
 
-function LibraryPane({ ...props }: SearchWorkspaceProps) {
+function LibraryPane({
+  inputRef,
+  ...props
+}: SearchWorkspaceProps & { inputRef: React.RefObject<HTMLInputElement | null> }) {
   return (
     <div>
-      <form className="search-bar" onSubmit={(event: FormEvent) => { event.preventDefault(); props.onSearchSubmit() }}>
-        <span className="search-bar-icon"><SearchIcon size={19} /></span>
+      <form
+        className="search-bar"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault()
+          props.onSearchSubmit()
+        }}
+      >
+        <span className="search-bar-icon" aria-hidden="true">
+          <SearchIcon size={16} />
+        </span>
         <input
+          ref={inputRef}
           aria-label="Search your entire library"
           value={props.searchQuery}
           onChange={(event) => props.onSearchQueryChange(event.target.value)}
-          placeholder="Search across your entire video library..."
+          placeholder="Search across your entire video library…"
           maxLength={2000}
           autoComplete="off"
         />
-        {/* <span className="search-bar-tools" aria-hidden="true"><SlidersHorizontal size={17} /></span> */}
+        {!props.searchQuery && (
+          <kbd className="kbd-hint" aria-hidden="true">
+            /
+          </kbd>
+        )}
         <button type="submit" className="search-submit" disabled={props.searching}>
-          {props.searching ? <LoaderIcon /> : <SearchIcon size={16} />}
+          {props.searching ? <LoaderIcon /> : <SearchIcon size={14} />}
           <span className="submit-label">Search</span>
         </button>
       </form>
       <div className="suggest-row">
-        <span className="sparkle"><Sparkles size={13} /></span>
-        <span>Try searching</span>
+        <span className="suggest-label">Try</span>
         {SUGGESTIONS.map((suggestion) => (
-          <button key={suggestion} type="button" className="suggest-chip" onClick={() => props.onSuggestionPick(suggestion)}>
-            “{suggestion}”
+          <button
+            key={suggestion}
+            type="button"
+            className="suggest-chip"
+            onClick={() => props.onSuggestionPick(suggestion)}
+          >
+            {suggestion}
           </button>
         ))}
       </div>
@@ -254,47 +387,95 @@ function LibraryPane({ ...props }: SearchWorkspaceProps) {
 
 function TranscriptPane({ ...props }: SearchWorkspaceProps) {
   const fileInput = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
   const openPicker = () => fileInput.current?.click()
+
   return (
     <div className="upload-pane">
       <div
-        className="search-bar"
+        className={`drop-zone ${props.file ? 'has-file' : ''} ${dragging ? 'dragging' : ''}`}
         role="button"
         tabIndex={0}
         aria-label="Choose a transcript file"
         onClick={openPicker}
-        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openPicker() } }}
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => { event.preventDefault(); props.onFileChange(event.dataTransfer.files.item(0)) }}
-        style={{ cursor: 'pointer' }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            openPicker()
+          }
+        }}
+        onDragOver={(event) => {
+          event.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault()
+          setDragging(false)
+          props.onFileChange(event.dataTransfer.files.item(0))
+        }}
       >
-        <input ref={fileInput} type="file" accept=".vtt,.srt" hidden onChange={(event) => props.onFileChange(event.target.files?.[0] ?? null)} />
-        <span className="search-bar-icon">{props.file ? <Check size={19} /> : <FileText size={19} />}</span>
         <input
-          readOnly
-          tabIndex={-1}
-          value={props.file ? props.file.name : ''}
-          placeholder="Drop a .vtt or .srt transcript here — or click to browse"
-          aria-label="Selected transcript file"
-          style={{ cursor: 'pointer' }}
+          ref={fileInput}
+          type="file"
+          accept=".vtt,.srt"
+          hidden
+          onChange={(event) => props.onFileChange(event.target.files?.[0] ?? null)}
         />
-        <span className="search-bar-tools" aria-hidden="true"><Upload size={17} /></span>
+        <span className="drop-zone-icon" aria-hidden="true">
+          {props.file ? <Check size={16} /> : <Upload size={16} />}
+        </span>
+        <div className="drop-zone-copy">
+          <strong>{props.file ? props.file.name : 'Drop a .vtt or .srt transcript here'}</strong>
+          <span>{props.file ? 'Click to replace file' : 'Or click to browse local files · Indexed on your machine'}</span>
+        </div>
+        <span className="drop-zone-ext" aria-hidden="true">
+          .VTT / .SRT
+        </span>
       </div>
-      {props.file ? (
+
+      {props.file && (
         <>
           <div className="upload-fields">
-            <input className="ui-input" value={props.uploadTitle} onChange={(event) => props.onUploadTitleChange(event.target.value)} placeholder="Title (optional)" />
-            <input className="ui-input" value={props.uploadURL} onChange={(event) => props.onUploadURLChange(event.target.value)} placeholder="Original YouTube URL (optional)" />
+            <div className="input-group">
+              <label className="field-label" htmlFor="upload-title">
+                Title <small>Optional</small>
+              </label>
+              <input
+                id="upload-title"
+                className="ui-input"
+                value={props.uploadTitle}
+                onChange={(event) => props.onUploadTitleChange(event.target.value)}
+                placeholder="Talk or lecture title"
+              />
+            </div>
+            <div className="input-group">
+              <label className="field-label" htmlFor="upload-url">
+                Original URL <small>Optional</small>
+              </label>
+              <input
+                id="upload-url"
+                className="ui-input"
+                value={props.uploadURL}
+                onChange={(event) => props.onUploadURLChange(event.target.value)}
+                placeholder="https://youtube.com/watch?v=…"
+              />
+            </div>
           </div>
-          <button type="button" className="index-action" onClick={props.onUpload} disabled={props.busy}>
-            {props.busy ? <><LoaderIcon /> Indexing transcript</> : <>Upload &amp; index <ArrowUpRightIcon /></>}
-          </button>
+          <div className="upload-submit-row">
+            <button type="button" className="index-action" onClick={props.onUpload} disabled={props.busy}>
+              {props.busy ? (
+                <>
+                  <LoaderIcon /> Indexing transcript
+                </>
+              ) : (
+                <>
+                  Upload &amp; index <ArrowUpRight size={15} aria-hidden="true" />
+                </>
+              )}
+            </button>
+          </div>
         </>
-      ) : (
-        <div className="suggest-row">
-          <span className="sparkle"><Sparkles size={13} /></span>
-          <span>Indexed locally · .VTT and .SRT supported</span>
-        </div>
       )}
     </div>
   )
@@ -302,26 +483,39 @@ function TranscriptPane({ ...props }: SearchWorkspaceProps) {
 
 /* ---------- Find video: locate a video, inspect its transcript ---------- */
 
-function FindPane({ ...props }: SearchWorkspaceProps) {
+function FindPane({
+  inputRef,
+  ...props
+}: SearchWorkspaceProps & { inputRef: React.RefObject<HTMLInputElement | null> }) {
   return (
     <div className="find-pane">
       <form className="search-bar" onSubmit={(event: FormEvent) => event.preventDefault()}>
-        <span className="search-bar-icon"><SearchIcon size={19} /></span>
+        <span className="search-bar-icon" aria-hidden="true">
+          <SearchIcon size={16} />
+        </span>
         <input
-          aria-label="Search library by title"
+          ref={inputRef}
+          aria-label="Filter library by title or channel"
           value={props.browseQuery}
           onChange={(event) => props.onBrowseQueryChange(event.target.value)}
-          placeholder="Find a video by title or channel…"
+          placeholder="Filter library by title or channel…"
           autoComplete="off"
         />
-        <button type="submit" className="search-submit" aria-label="Filter library">
-          <SearchIcon size={16} />
-          <span className="submit-label">Search</span>
-        </button>
+        {!props.browseQuery && (
+          <kbd className="kbd-hint" aria-hidden="true">
+            /
+          </kbd>
+        )}
       </form>
       <div className="find-list" aria-label="Matching videos">
-        {props.videos.length === 0 && <div className="find-empty">No videos in your library yet. Bring one in from the YouTube or Transcript tab.</div>}
-        {props.videos.length > 0 && props.browseResults.length === 0 && <div className="find-empty">No videos match “{props.browseQuery.trim()}”.</div>}
+        {props.videos.length === 0 && (
+          <div className="find-empty">
+            No videos in your library yet. Index a YouTube video or upload a transcript to get started.
+          </div>
+        )}
+        {props.videos.length > 0 && props.browseResults.length === 0 && (
+          <div className="find-empty">No videos match “{props.browseQuery.trim()}”.</div>
+        )}
         {props.browseResults.map((video) => (
           <button
             type="button"
@@ -329,9 +523,20 @@ function FindPane({ ...props }: SearchWorkspaceProps) {
             className={`find-item ${props.browseSelected?.id === video.id ? 'selected' : ''}`}
             onClick={() => props.onSelectBrowse(video)}
           >
-            {video.thumbnail_url
-              ? <img src={video.thumbnail_url} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none' }} />
-              : <span className="find-item-fallback"><VideoIcon size={16} /></span>}
+            {video.thumbnail_url ? (
+              <img
+                src={video.thumbnail_url}
+                alt=""
+                loading="lazy"
+                onError={(event) => {
+                  event.currentTarget.style.display = 'none'
+                }}
+              />
+            ) : (
+              <span className="find-item-fallback">
+                <VideoIcon size={15} aria-hidden="true" />
+              </span>
+            )}
             <span className="find-item-copy">
               <strong title={video.title}>{video.title || 'Untitled video'}</strong>
               <small>
@@ -345,38 +550,56 @@ function FindPane({ ...props }: SearchWorkspaceProps) {
         ))}
       </div>
       {props.browseSelected && <BrowseMetadata video={props.browseSelected} />}
-      {props.browseSelected && <BrowseTranscript video={props.browseSelected} cues={props.browseCues} loading={props.browseLoading} />}
+      {props.browseSelected && (
+        <BrowseTranscript video={props.browseSelected} cues={props.browseCues} loading={props.browseLoading} />
+      )}
     </div>
   )
 }
 
 /* ---------- Shared bits ---------- */
 
-function PipelineProgress({ progress, stage, state }: { progress: number; stage: string; state: ProcessingState | null }) {
+function PipelineProgress({
+  progress,
+  stage,
+  state,
+}: {
+  progress: number
+  stage: string
+  state: ProcessingState | null
+}) {
   const failed = stage === 'failed'
   return (
     <div className={`pipeline-progress ${failed ? 'failed' : ''}`} aria-live="polite">
-      <ProgressiveFluxLoader value={progress} phases={failed ? [{ at: 0, label: 'indexing failed' }] : PIPELINE_PHASES} />
-      <div className="pipeline-counts">
-        {state && <small>{state.cue_count} cues · {state.embedding_count} embeddings generated</small>}
-        <span>{progress}%</span>
-      </div>
+      <ProgressiveFluxLoader
+        value={progress}
+        phases={failed ? [{ at: 0, label: 'Indexing failed' }] : PIPELINE_PHASES}
+      />
+      {state && (
+        <div className="pipeline-counts">
+          <small>
+            {state.cue_count} cues · {state.embedding_count} embeddings
+          </small>
+        </div>
+      )}
     </div>
   )
 }
 
 function LoaderIcon() {
   return (
-    <svg className="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+    <svg
+      className="spin"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
       <path d="M21 12a9 9 0 1 1-6.2-8.56" />
-    </svg>
-  )
-}
-
-function ArrowUpRightIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M7 17 17 7" /><path d="M8 7h9v9" />
     </svg>
   )
 }

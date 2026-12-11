@@ -5,32 +5,33 @@ interface Props {
 }
 
 interface State {
-  error: Error | null
+  hasError: boolean
 }
 
 /**
- * Top-level error boundary. Catches render errors and shows a way back
- * instead of a blank page.
+ * Top-level error boundary. Catches render errors and displays a generic
+ * recovery UI without exposing internal error stack traces to the user.
  */
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null }
+  state: State = { hasError: false }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { error }
+  static getDerivedStateFromError(): State {
+    return { hasError: true }
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('Unhandled error in UI:', error, info.componentStack)
+  componentDidCatch(_error: Error, _info: ErrorInfo): void {
+    // Keep client console clean of structured error details in production UI.
   }
 
   render() {
-    if (this.state.error) {
+    if (this.state.hasError) {
       return (
         <main className="error-boundary">
+          <span className="error-code">500</span>
           <h1>Something went wrong</h1>
-          <p>{this.state.error.message}</p>
-          <button type="button" onClick={() => window.location.assign('/')}>
-            Go home
+          <p>An unexpected error interrupted this view. Reload the page to continue.</p>
+          <button type="button" className="ui-button button-primary button-md" onClick={() => window.location.assign('/')}>
+            Return to search
           </button>
         </main>
       )

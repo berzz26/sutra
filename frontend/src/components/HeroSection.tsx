@@ -1,16 +1,14 @@
-import { Sparkles } from 'lucide-react'
-
 export function HeroSection() {
   return (
     <section className="hero">
-      {/* <div className="hero-pill">
-        <span className="sparkle"><Sparkles size={13} /></span>
-        Your video knowledge engine
-      </div> */}
       <h1 className="hero-title">
-        Remember the idea<br /><span className="accent">We'll find the moment</span>
+        Remember the idea.
+        <br />
+        Find the exact moment.
       </h1>
-      <p className="hero-description">Can't remember where something was discussed? Describe what you're looking for. Sutra searches your video transcripts and finds the relevant moment.</p>
+      <p className="hero-description">
+        Search across your video transcripts by meaning and jump directly to the timestamp where it was discussed.
+      </p>
     </section>
   )
 }

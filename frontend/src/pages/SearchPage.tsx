@@ -123,7 +123,12 @@ export function SearchPage() {
 
   useEffect(() => {
     const requested = searchParams.get('tab')
-    if (requested === 'library') setTab('library')
+    if (requested === 'library') {
+      setTab('library')
+      setSearchScope('library')
+    } else if (requested === null) {
+      setTab('youtube')
+    }
   }, [searchParams])
 
   useEffect(() => {
@@ -527,15 +532,13 @@ export function SearchPage() {
       {showResults && (
         <section className="results-section" aria-live="polite">
           <div className="section-heading">
-            <h2>
-              <SearchIcon size={17} /> Relevant moments
-            </h2>
+            <h2>Relevant moments</h2>
             <span className="spacer" />
             {searchDuration && (
-              <span className="search-metrics">
-                <strong>{searchResults.length}</strong> matches{' '}
-                <span className="metric-divider" /> resolved in{' '}
-                <strong>{searchDuration.client} ms</strong>
+              <span className="search-metrics mono">
+                <strong>{searchResults.length}</strong> {searchResults.length === 1 ? 'match' : 'matches'}
+                <span className="metric-divider" aria-hidden="true" />
+                <strong>{searchDuration.client}ms</strong>
               </span>
             )}
           </div>
@@ -547,19 +550,16 @@ export function SearchPage() {
           )}
           {!searching && searchMessage && (
             <div className="empty-state">
-              <SearchIcon size={20} />
+              <SearchIcon size={16} aria-hidden="true" />
               <p>{searchMessage}</p>
             </div>
           )}
           {!searching && searchResults.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="results-list">
               {searchResults.map((result, index) => (
                 <ResultCard
                   key={result.chunk_id}
                   result={result}
-                  // FIX: Pass submittedQuery (the locked-in search term), NOT
-                  // searchQuery (the live input). ResultCard highlights based on
-                  // this prop — previously it re-highlighted on every keystroke.
                   query={submittedQuery}
                   video={videos.find((v) => v.id === result.video_id)}
                   index={index}
