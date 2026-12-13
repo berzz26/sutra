@@ -52,7 +52,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
-
+frontend/launch-video/
 # ---------------------------------------------------------------------------
 # Build artifacts, logs and temporary ingestion files
 # ---------------------------------------------------------------------------
